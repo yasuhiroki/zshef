@@ -1,3 +1,7 @@
 #!/usr/bin/env zsh
 
-. test/*_test.sh
+status_code=0
+for t in test/*_test.sh; do
+  zsh "$t" || status_code=1
+done
+exit ${status_code}
