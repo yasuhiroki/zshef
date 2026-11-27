@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 
 function _zshef::util::os::debian::install::cmd() {
-  echo "${ZSHEF_MAC_INSTALL_CMD:-apt}"
+  echo "${ZSHEF_DEBIAN_INSTALL_CMD:-apt}"
 }
 
 function zshef::util::os::debian::install() {
