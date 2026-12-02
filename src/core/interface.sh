@@ -69,20 +69,21 @@ function __zshef::core::interface::runner() {
 
   zshef::util::log::header "${cmd} start"
   (
-    cd ${work_dir}
+    cd "${work_dir}"
     zshef::util::log::debug "working directory ${work_dir}"
 
     [ -d ./cookbooks ] || return 1
-    zshef::util::log::debugs $(ls ./cookbooks/*.zshef)
+    zshef::util::log::debugs ./cookbooks/*.zshef(N)
 
     test -n "${1}" && zshef::util::log::debug "Specify cookbooks by ${@}"
-    for f in $(__zshef::core::interface::selector ${@})
+    local f f2
+    for f in ${(f)"$(__zshef::core::interface::selector "${@}")"}
     do
       __zshef::core::interface::run::cookbook "${cmd}" "${f}" || {
         zshef::util::log::error "Error ${f} zshef::${cmd}"
         return 1
       }
-      for f2 in $(__zshef::core::interface::selector::subdir $(basename -s '.zshef' "${f}"))
+      for f2 in ${(f)"$(__zshef::core::interface::selector::subdir "${${f#./cookbooks/}%.zshef}")"}
       do
         __zshef::core::interface::run::cookbook "${cmd}" "${f2}" || {
           zshef::util::log::error "Error ${f2} zshef::${cmd}"
@@ -97,30 +98,39 @@ function __zshef::core::interface::runner() {
 }
 
 function __zshef::core::interface::selector() {
-  test -z "${1}" && {
-    echo ./cookbooks/*.zshef
-    return 0
-  }
+  local f l
+  local -a rtn=()
 
-  local rtn=()
-  : # Need any command ???
-  for f in ./cookbooks/**/*.zshef
+  if [[ -z "${1}" ]]; then
+    rtn=(./cookbooks/*.zshef(N))
+    (( ${#rtn} > 0 )) && printf '%s\n' "${rtn[@]}"
+    return 0
+  fi
+
+  for f in ./cookbooks/**/*.zshef(N)
   do
-    for l in ${@}
+    for l in "${@}"
     do
-      [[ ${f} =~ ${l}.zshef ]] && rtn+=(${f})
+      [[ ${f} =~ ${l}.zshef ]] && rtn+=("${f}")
     done
   done
-  echo ${rtn[@]}
+  (( ${#rtn} > 0 )) && printf '%s\n' "${rtn[@]}"
   return 0
 }
 
 function __zshef::core::interface::selector::subdir() {
-  local base="$1"
-  test -d ./cookbooks/${base} || {
-    return 0
-  }
-  echo ./cookbooks/${base}/*.zshef
+  local base="${1%/}"
+  [[ -n "${base}" ]] || return 0
+
+  local dir="./cookbooks/${base}"
+  [[ -d "${dir}" ]] || return 0
+
+  local f
+  for f in "${dir}"/*.zshef(N)
+  do
+    printf '%s\n' "${f}"
+    __zshef::core::interface::selector::subdir "${${f#./cookbooks/}%.zshef}"
+  done
   return 0
 }
 
