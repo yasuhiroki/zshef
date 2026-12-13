@@ -76,19 +76,30 @@ function __zshef::core::interface::runner() {
     zshef::util::log::debugs ./cookbooks/*.zshef(N)
 
     test -n "${1}" && zshef::util::log::debug "Specify cookbooks by ${@}"
+    local selected
+    selected="$(__zshef::core::interface::selector "${@}")" || return 1
+    [[ -n "${selected}" ]] || return 0
+
     local f f2
-    for f in ${(f)"$(__zshef::core::interface::selector "${@}")"}
+    local -A seen=()
+    for f in ${(f)selected}
     do
-      __zshef::core::interface::run::cookbook "${cmd}" "${f}" || {
-        zshef::util::log::error "Error ${f} zshef::${cmd}"
-        return 1
-      }
-      for f2 in ${(f)"$(__zshef::core::interface::selector::subdir "${${f#./cookbooks/}%.zshef}")"}
-      do
-        __zshef::core::interface::run::cookbook "${cmd}" "${f2}" || {
-          zshef::util::log::error "Error ${f2} zshef::${cmd}"
+      if (( ! ${+seen[$f]} )); then
+        seen[$f]=1
+        __zshef::core::interface::run::cookbook "${cmd}" "${f}" || {
+          zshef::util::log::error "Error ${f} zshef::${cmd}"
           return 1
         }
+      fi
+      for f2 in ${(f)"$(__zshef::core::interface::selector::subdir "${${f#./cookbooks/}%.zshef}")"}
+      do
+        if (( ! ${+seen[$f2]} )); then
+          seen[$f2]=1
+          __zshef::core::interface::run::cookbook "${cmd}" "${f2}" || {
+            zshef::util::log::error "Error ${f2} zshef::${cmd}"
+            return 1
+          }
+        fi
       done
     done
   )
@@ -98,21 +109,42 @@ function __zshef::core::interface::runner() {
 }
 
 function __zshef::core::interface::selector() {
-  local f l
-  local -a rtn=()
+  local f l rel target
+  local -a all_files=() rtn=() matched=()
 
-  if [[ -z "${1}" ]]; then
+  if [[ $# -eq 0 ]]; then
     rtn=(./cookbooks/*.zshef(N))
     (( ${#rtn} > 0 )) && printf '%s\n' "${rtn[@]}"
     return 0
   fi
 
-  for f in ./cookbooks/**/*.zshef(N)
+  all_files=(./cookbooks/**/*.zshef(N))
+  for l in "${@}"
   do
-    for l in "${@}"
+    target="${l#./}"
+    target="${target#cookbooks/}"
+    target="${target%.zshef}"
+    target="${target%/}"
+
+    if [[ -z "${target}" ]]; then
+      zshef::util::log::error "Cookbook not found: ${l}"
+      return 1
+    fi
+
+    matched=()
+    for f in "${all_files[@]}"
     do
-      [[ ${f} =~ ${l}.zshef ]] && rtn+=("${f}")
+      rel="${${f#./cookbooks/}%.zshef}"
+      if [[ "${rel}" == "${target}" || "${rel}" == */"${target}" ]]; then
+        matched+=("${f}")
+      fi
     done
+
+    if (( ${#matched} == 0 )); then
+      zshef::util::log::error "Cookbook not found: ${l}"
+      return 1
+    fi
+    rtn+=("${matched[@]}")
   done
   (( ${#rtn} > 0 )) && printf '%s\n' "${rtn[@]}"
   return 0

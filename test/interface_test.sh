@@ -241,4 +241,91 @@ EOF
   exit ${failed}
 ) || failed=1
 
+# 14. exact target matching avoids prefix/substring false positives (mygit, git-lfs)
+(
+  local match_dir="${TEST_TMPDIR}/match_work"
+  for cb in "git" "git/gh" "mygit" "git-lfs"; do
+    mkdir -p "${match_dir}/cookbooks/${cb:h}"
+    cat <<EOF > "${match_dir}/cookbooks/${cb}.zshef"
+function zshef::install() {
+  echo "${cb}" >> "\${EXEC_LOG}"
+}
+EOF
+  done
+
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${match_dir}" "git" >/dev/null
+  assert_eq "exact match git status" "0" "$?"
+  assert_eq "exact match git order" $'git\ngit/gh' "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
+# 15. normalized target formats (.zshef, cookbooks/, ./cookbooks/, trailing /)
+(
+  for target in \
+    "git.zshef" \
+    "cookbooks/git.zshef" \
+    "./cookbooks/git.zshef" \
+    "git/"
+  do
+    : > "${EXEC_LOG}"
+    zshef::core::interface::install "${WORK_DIR}" "${target}" >/dev/null
+    assert_eq "normalized ${target} status" "0" "$?"
+    assert_eq "normalized ${target} order" $'git\ngit/gh' "$(cat "${EXEC_LOG}")"
+  done
+
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${WORK_DIR}" "./cookbooks/asdf/nodejs.zshef" >/dev/null
+  assert_eq "normalized ./cookbooks/asdf/nodejs.zshef status" "0" "$?"
+  assert_eq "normalized ./cookbooks/asdf/nodejs.zshef order" \
+    $'asdf/nodejs\nasdf/nodejs/eslint\nasdf/nodejs/textlint\nasdf/nodejs/textlint/preset' \
+    "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
+# 16. deduplication and argument order preservation
+(
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${WORK_DIR}" "asdf" "asdf/nodejs" >/dev/null
+  assert_eq "dedup parent+child status" "0" "$?"
+  assert_eq "dedup parent+child order" \
+    $'asdf\nasdf/empty\nasdf/nodejs\nasdf/nodejs/eslint\nasdf/nodejs/textlint\nasdf/nodejs/textlint/preset\nasdf/python\nasdf/python/ruff' \
+    "$(cat "${EXEC_LOG}")"
+
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${WORK_DIR}" "asdf/nodejs" "asdf" >/dev/null
+  assert_eq "dedup child+parent status" "0" "$?"
+  assert_eq "dedup child+parent order" \
+    $'asdf/nodejs\nasdf/nodejs/eslint\nasdf/nodejs/textlint\nasdf/nodejs/textlint/preset\nasdf\nasdf/empty\nasdf/python\nasdf/python/ruff' \
+    "$(cat "${EXEC_LOG}")"
+
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${WORK_DIR}" "git" "git" >/dev/null
+  assert_eq "dedup duplicate arg status" "0" "$?"
+  assert_eq "dedup duplicate arg order" $'git\ngit/gh' "$(cat "${EXEC_LOG}")"
+
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${WORK_DIR}" "git" "asdf/python" >/dev/null
+  assert_eq "preserve arg order status" "0" "$?"
+  assert_eq "preserve arg order" $'git\ngit/gh\nasdf/python\nasdf/python/ruff' "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
+# 17. nonexistent target fails with error on stderr
+(
+  local tmp_err err_out
+  tmp_err="$(mktemp)"
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${WORK_DIR}" "does-not-exist" >/dev/null 2>"${tmp_err}"
+  assert_eq "nonexistent target status" "1" "$?"
+  err_out="$(cat "${tmp_err}")"
+  rm -f "${tmp_err}"
+  [[ "${err_out}" == *"Cookbook not found: does-not-exist"* ]] || {
+    echo "FAIL [nonexistent target stderr]: got '${err_out}'"
+    failed=1
+  }
+  assert_eq "nonexistent target exec log empty" "" "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
 exit ${failed}
