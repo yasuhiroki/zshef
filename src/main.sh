@@ -2,7 +2,7 @@
 
 function zshef::help(){
 cat <<-EOH
-zshef <command>
+zshef [options] <command> [options] [targets...]
 
 <command>
     init    : Create directories for zshef
@@ -10,6 +10,11 @@ zshef <command>
     update  : Run update function
     config  : Run config function
     run     : Run install, update and config function
+
+<options>
+    --fail-fast, --stop-on-error : Stop immediately on the first error
+    --continue-on-error          : Continue on error and print summary (default)
+    -h, --help                   : Show this help
 EOH
 }
 

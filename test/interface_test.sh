@@ -147,7 +147,7 @@ echo "docs" > "${WORK_DIR}/cookbooks/asdf/docs/README.md"
   exit ${failed}
 ) || failed=1
 
-# 10. failing cookbook function stops hooks and subsequent cookbooks, returning non-zero
+# 10. default mode continues to subsequent cookbooks on error and prints failure summary
 (
   local err_dir="${TEST_TMPDIR}/err_work"
   mkdir -p "${err_dir}/cookbooks"
@@ -166,50 +166,101 @@ function zshef::install() {
 }
 EOF
 
+  local tmp_err err_out
+  tmp_err="$(mktemp)"
   : > "${EXEC_LOG}"
-  zshef::core::interface::install "${err_dir}" >/dev/null 2>&1
-  assert_eq "failing install status" "1" "$?"
-  assert_eq "failing install stops execution" "01:install" "$(cat "${EXEC_LOG}")"
+  unset ZSHEF_FAIL_FAST
+  zshef::core::interface::install "${err_dir}" >/dev/null 2>"${tmp_err}"
+  assert_eq "default continue install status" "1" "$?"
+  assert_eq "default continue skips failed hook after and runs next" $'01:install\n02:install' "$(cat "${EXEC_LOG}")"
+  err_out="$(cat "${tmp_err}")"
+  rm -f "${tmp_err}"
+  [[ "${err_out}" == *"Failed cookbooks (1):"* && "${err_out}" == *"[install] ./cookbooks/01_fail.zshef"* ]] || {
+    echo "FAIL [default continue summary]: got '${err_out}'"
+    failed=1
+  }
   exit ${failed}
 ) || failed=1
 
-# 11. failing source in cookbook returns non-zero
+# 11. failing source returns non-zero, continues to next cookbook, and reports summary
 (
   local src_err_dir="${TEST_TMPDIR}/src_err_work"
   mkdir -p "${src_err_dir}/cookbooks"
-  cat <<'EOF' > "${src_err_dir}/cookbooks/bad_source.zshef"
+  cat <<'EOF' > "${src_err_dir}/cookbooks/01_bad_source.zshef"
 return 1
 EOF
+  cat <<'EOF' > "${src_err_dir}/cookbooks/02_good.zshef"
+function zshef::install() {
+  echo "02:good" >> "${EXEC_LOG}"
+}
+EOF
 
-  zshef::core::interface::install "${src_err_dir}" >/dev/null 2>&1
+  local tmp_err err_out
+  tmp_err="$(mktemp)"
+  : > "${EXEC_LOG}"
+  unset ZSHEF_FAIL_FAST
+  zshef::core::interface::install "${src_err_dir}" >/dev/null 2>"${tmp_err}"
   assert_eq "failing source status" "1" "$?"
+  assert_eq "failing source continues" "02:good" "$(cat "${EXEC_LOG}")"
+  err_out="$(cat "${tmp_err}")"
+  rm -f "${tmp_err}"
+  [[ "${err_out}" == *"[install] ./cookbooks/01_bad_source.zshef"* ]] || {
+    echo "FAIL [failing source summary]: got '${err_out}'"
+    failed=1
+  }
   exit ${failed}
 ) || failed=1
 
-# 12. command "run" stops after install failure and skips update/config
+# 12. command "run" continues across install/update/config by default and prints consolidated summary
 (
   local run_err_dir="${TEST_TMPDIR}/run_err_work"
   mkdir -p "${run_err_dir}/cookbooks"
-  cat <<'EOF' > "${run_err_dir}/cookbooks/sample.zshef"
+  cat <<'EOF' > "${run_err_dir}/cookbooks/a.zshef"
 function zshef::install() {
-  echo "run:install" >> "${EXEC_LOG}"
+  echo "a:install" >> "${EXEC_LOG}"
   return 1
 }
 function zshef::update() {
-  echo "run:update" >> "${EXEC_LOG}"
+  echo "a:update" >> "${EXEC_LOG}"
 }
 function zshef::config() {
-  echo "run:config" >> "${EXEC_LOG}"
+  echo "a:config" >> "${EXEC_LOG}"
+  return 1
+}
+EOF
+  cat <<'EOF' > "${run_err_dir}/cookbooks/b.zshef"
+function zshef::install() {
+  echo "b:install" >> "${EXEC_LOG}"
+}
+function zshef::update() {
+  echo "b:update" >> "${EXEC_LOG}"
+  return 1
+}
+function zshef::config() {
+  echo "b:config" >> "${EXEC_LOG}"
 }
 EOF
 
+  local tmp_err err_out
+  tmp_err="$(mktemp)"
   : > "${EXEC_LOG}"
+  unset ZSHEF_FAIL_FAST
   (
     cd "${run_err_dir}" || exit 1
-    zshef::core::interface::command "run" >/dev/null 2>&1
+    zshef::core::interface::command "run" >/dev/null 2>"${tmp_err}"
   )
-  assert_eq "run failure status" "1" "$?"
-  assert_eq "run stops after install failure" "run:install" "$(cat "${EXEC_LOG}")"
+  assert_eq "run default continue status" "1" "$?"
+  expected=$'a:install\nb:install\na:update\nb:update\na:config\nb:config'
+  assert_eq "run default continue runs all phases" "${expected}" "$(cat "${EXEC_LOG}")"
+  err_out="$(cat "${tmp_err}")"
+  rm -f "${tmp_err}"
+  [[ "${err_out}" == *"Failed cookbooks (3):"* \
+    && "${err_out}" == *"[install] ./cookbooks/a.zshef"* \
+    && "${err_out}" == *"[update] ./cookbooks/b.zshef"* \
+    && "${err_out}" == *"[config] ./cookbooks/a.zshef"* ]] || {
+    echo "FAIL [run consolidated summary]: got '${err_out}'"
+    failed=1
+  }
   exit ${failed}
 ) || failed=1
 
@@ -238,6 +289,113 @@ EOF
     exit ${failed}
   ) || failed=1
   assert_eq "space dir execution" "ok" "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
+# 14. fail-fast via ZSHEF_FAIL_FAST=1 and CLI flags (--fail-fast, --stop-on-error, --continue-on-error)
+(
+  local ff_dir="${TEST_TMPDIR}/ff_work"
+  mkdir -p "${ff_dir}/cookbooks"
+  cat <<'EOF' > "${ff_dir}/cookbooks/01_fail.zshef"
+function zshef::install() {
+  echo "01:install" >> "${EXEC_LOG}"
+  return 1
+}
+function zshef::update() {
+  echo "01:update" >> "${EXEC_LOG}"
+}
+function zshef::config() {
+  echo "01:config" >> "${EXEC_LOG}"
+}
+EOF
+  cat <<'EOF' > "${ff_dir}/cookbooks/02_next.zshef"
+function zshef::install() {
+  echo "02:install" >> "${EXEC_LOG}"
+}
+function zshef::update() {
+  echo "02:update" >> "${EXEC_LOG}"
+}
+function zshef::config() {
+  echo "02:config" >> "${EXEC_LOG}"
+}
+EOF
+
+  # 14a. ZSHEF_FAIL_FAST=1 stops install immediately
+  : > "${EXEC_LOG}"
+  (
+    export ZSHEF_FAIL_FAST=1
+    zshef::core::interface::install "${ff_dir}" >/dev/null 2>&1
+  )
+  assert_eq "ZSHEF_FAIL_FAST=1 status" "1" "$?"
+  assert_eq "ZSHEF_FAIL_FAST=1 stops" "01:install" "$(cat "${EXEC_LOG}")"
+
+  # 14b. command "run" --fail-fast stops after install failure
+  : > "${EXEC_LOG}"
+  (
+    cd "${ff_dir}" || exit 1
+    zshef::core::interface::command "run" --fail-fast >/dev/null 2>&1
+  )
+  assert_eq "command run --fail-fast status" "1" "$?"
+  assert_eq "command run --fail-fast stops" "01:install" "$(cat "${EXEC_LOG}")"
+
+  # 14c. bin/zshef --fail-fast run and --stop-on-error install
+  : > "${EXEC_LOG}"
+  (
+    cd "${ff_dir}" || exit 1
+    "${ZSHEF_ROOT_DIR}/bin/zshef" --fail-fast run >/dev/null 2>&1
+  )
+  assert_eq "bin/zshef --fail-fast run status" "1" "$?"
+  assert_eq "bin/zshef --fail-fast run stops" "01:install" "$(cat "${EXEC_LOG}")"
+
+  : > "${EXEC_LOG}"
+  (
+    cd "${ff_dir}" || exit 1
+    "${ZSHEF_ROOT_DIR}/bin/zshef" --stop-on-error install >/dev/null 2>&1
+  )
+  assert_eq "bin/zshef --stop-on-error status" "1" "$?"
+  assert_eq "bin/zshef --stop-on-error stops" "01:install" "$(cat "${EXEC_LOG}")"
+
+  # 14d. --continue-on-error overrides ZSHEF_FAIL_FAST=1
+  local tmp_err err_out
+  tmp_err="$(mktemp)"
+  : > "${EXEC_LOG}"
+  (
+    cd "${ff_dir}" || exit 1
+    ZSHEF_FAIL_FAST=1 "${ZSHEF_ROOT_DIR}/bin/zshef" --continue-on-error run >/dev/null 2>"${tmp_err}"
+  )
+  assert_eq "bin/zshef --continue-on-error status" "1" "$?"
+  assert_eq "bin/zshef --continue-on-error runs all" $'01:install\n02:install\n01:update\n02:update\n01:config\n02:config' "$(cat "${EXEC_LOG}")"
+  err_out="$(cat "${tmp_err}")"
+  rm -f "${tmp_err}"
+  [[ "${err_out}" == *"Failed cookbooks (1):"* && "${err_out}" == *"[install] ./cookbooks/01_fail.zshef"* ]] || {
+    echo "FAIL [bin/zshef --continue-on-error summary]: got '${err_out}'"
+    failed=1
+  }
+
+  # 14e. unknown options fail cleanly
+  "${ZSHEF_ROOT_DIR}/bin/zshef" --unknown-opt run >/dev/null 2>&1
+  assert_eq "bin/zshef unknown option status" "1" "$?"
+  (
+    cd "${ff_dir}" || exit 1
+    zshef::core::interface::command "run" --unknown-opt >/dev/null 2>&1
+  )
+  assert_eq "command unknown option status" "1" "$?"
+  exit ${failed}
+) || failed=1
+
+# 15. fatal target error in command "run" stops immediately without repeating across phases
+(
+  local tmp_err err_out count
+  tmp_err="$(mktemp)"
+  (
+    cd "${WORK_DIR}" || exit 1
+    zshef::core::interface::command "run" "does-not-exist" >/dev/null 2>"${tmp_err}"
+  )
+  assert_eq "run nonexistent target status" "1" "$?"
+  err_out="$(cat "${tmp_err}")"
+  rm -f "${tmp_err}"
+  count="$(print -r -- "${err_out}" | grep -c "Cookbook not found: does-not-exist")"
+  assert_eq "run nonexistent target logged once" "1" "${count}"
   exit ${failed}
 ) || failed=1
 

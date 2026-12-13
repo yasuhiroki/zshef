@@ -1,19 +1,42 @@
 #!/usr/bin/env zsh
 
-function zshef(){
-    local arg="$1"
+function zshef() {
+  local ZSHEF_FAIL_FAST="${ZSHEF_FAIL_FAST:-0}"
 
-    case "$arg" in
-        init | run | install | update | config)
-            shift
-            zshef::core::interface::command \
-                "$arg" "$@"
-            ;;
-
-        *)
-            zshef::help
-            ;;
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --fail-fast|--stop-on-error)
+        ZSHEF_FAIL_FAST=1
+        shift
+        ;;
+      --continue-on-error)
+        ZSHEF_FAIL_FAST=0
+        shift
+        ;;
+      -h|--help)
+        zshef::help
+        return 0
+        ;;
+      -*)
+        zshef::util::log::error "Unknown option: $1"
+        return 1
+        ;;
+      *)
+        break
+        ;;
     esac
+  done
+
+  local arg="${1:-}"
+  case "$arg" in
+    init | run | install | update | config)
+      shift
+      zshef::core::interface::command "$arg" "$@"
+      ;;
+    *)
+      zshef::help
+      ;;
+  esac
 }
 
 source "${${(%):-%N}:A:h}/../init.sh"
