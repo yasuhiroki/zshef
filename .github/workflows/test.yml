@@ -1,0 +1,31 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install zsh on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+
+      - name: Syntax check
+        run: |
+          sh -n install.sh
+          zsh -c 'for f in bin/zshef init.sh src/**/*.sh test.sh test/*_test.sh; do zsh -n "$f" || exit 1; done'
+
+      - name: Run tests
+        run: zsh test.sh
