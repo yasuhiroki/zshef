@@ -45,6 +45,7 @@ assert_eq() {
 (
   function zshef::install() { :; }
   function zshef::install::before() { :; }
+  function zshef::install::macos() { :; }
   function zshef::install::osx() { :; }
   function zshef::install::debian() { :; }
   function zshef::install::linux::after() { :; }
@@ -59,6 +60,7 @@ assert_eq() {
   for fn in \
     zshef::install \
     zshef::install::before \
+    zshef::install::macos \
     zshef::install::osx \
     zshef::install::debian \
     zshef::install::linux::after

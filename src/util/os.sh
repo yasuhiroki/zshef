@@ -1,7 +1,11 @@
 #!/usr/bin/env zsh
 
-function zshef::util::os::is_osx() {
+function zshef::util::os::is_macos() {
   [[ "$(uname)" == "Darwin" ]]
+}
+
+function zshef::util::os::is_osx() {
+  zshef::util::os::is_macos "$@"
 }
 
 function zshef::util::os::is_linux() {
@@ -39,8 +43,8 @@ function zshef::util::os::is_debian() {
 }
 
 function zshef::util::os::install() {
-  if zshef::util::os::is_osx; then
-    zshef::util::os::mac::install "$@"
+  if zshef::util::os::is_macos; then
+    zshef::util::os::macos::install "$@"
   elif zshef::util::os::is_debian; then
     zshef::util::os::debian::install "$@"
   else
@@ -50,8 +54,8 @@ function zshef::util::os::install() {
 }
 
 function zshef::util::os::update() {
-  if zshef::util::os::is_osx; then
-    zshef::util::os::mac::update "$@"
+  if zshef::util::os::is_macos; then
+    zshef::util::os::macos::update "$@"
   elif zshef::util::os::is_debian; then
     zshef::util::os::debian::update "$@"
   else

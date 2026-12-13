@@ -34,6 +34,7 @@ export PATH="${MOCK_BIN}:${PATH}"
 # 1. Darwin detection
 (
   export MOCK_UNAME="Darwin"
+  zshef::util::os::is_macos; assert_eq "darwin is_macos" "0" "$?"
   zshef::util::os::is_osx; assert_eq "darwin is_osx" "0" "$?"
   zshef::util::os::is_linux; assert_eq "darwin is_linux" "1" "$?"
   zshef::util::os::is_debian; assert_eq "darwin is_debian" "1" "$?"
@@ -47,6 +48,7 @@ export PATH="${MOCK_BIN}:${PATH}"
   export ZSHEF_OS_RELEASE_FILE="${TEST_TMPDIR}/missing_os_release"
   echo "12.0" > "${ZSHEF_DEBIAN_VERSION_FILE}"
 
+  zshef::util::os::is_macos; assert_eq "debian_version is_macos" "1" "$?"
   zshef::util::os::is_osx; assert_eq "debian_version is_osx" "1" "$?"
   zshef::util::os::is_linux; assert_eq "debian_version is_linux" "0" "$?"
   zshef::util::os::is_debian; assert_eq "debian_version is_debian" "0" "$?"
@@ -88,6 +90,7 @@ EOF
 # 4. Unsupported OS returns non-zero and logs error to stderr
 (
   export MOCK_UNAME="FreeBSD"
+  zshef::util::os::is_macos; assert_eq "freebsd is_macos" "1" "$?"
   zshef::util::os::is_osx; assert_eq "freebsd is_osx" "1" "$?"
   zshef::util::os::is_linux; assert_eq "freebsd is_linux" "1" "$?"
   zshef::util::os::is_debian; assert_eq "freebsd is_debian" "1" "$?"
@@ -117,8 +120,8 @@ EOF
 # 5. install and update forward all package args to OS-specific helpers
 (
   local dispatch_log="${TEST_TMPDIR}/dispatch.log"
-  function zshef::util::os::mac::install() { echo "mac_install:$*" >> "${dispatch_log}"; }
-  function zshef::util::os::mac::update() { echo "mac_update:$*" >> "${dispatch_log}"; }
+  function zshef::util::os::macos::install() { echo "macos_install:$*" >> "${dispatch_log}"; }
+  function zshef::util::os::macos::update() { echo "macos_update:$*" >> "${dispatch_log}"; }
   function zshef::util::os::debian::install() { echo "deb_install:$*" >> "${dispatch_log}"; }
   function zshef::util::os::debian::update() { echo "deb_update:$*" >> "${dispatch_log}"; }
 
@@ -132,7 +135,7 @@ EOF
   zshef::util::os::install "git" "jq"
   zshef::util::os::update "git" "jq"
 
-  expected=$'mac_install:git jq\nmac_update:git jq\ndeb_install:git jq\ndeb_update:git jq'
+  expected=$'macos_install:git jq\nmacos_update:git jq\ndeb_install:git jq\ndeb_update:git jq'
   assert_eq "dispatch multi-args" "${expected}" "$(cat "${dispatch_log}")"
   exit ${failed}
 ) || failed=1

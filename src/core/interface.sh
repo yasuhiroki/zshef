@@ -268,19 +268,19 @@ function __zshef::core::interface::run::cookbook() {
     source "${f}" || return 1
     zshef::util::log::header "Run ${f}"
 
-    local os_key=""
-    if zshef::util::os::is_osx; then
-      os_key="osx"
+    local -a os_keys=()
+    if zshef::util::os::is_macos; then
+      os_keys=(macos osx)
     elif zshef::util::os::is_debian; then
-      os_key="debian"
+      os_keys=(debian)
     fi
 
-    local suffix
+    local suffix os_key
     for suffix in "::before" "" "::after"; do
       __zshef::core::interface::run::function "zshef::${cmd}${suffix}" || return 1
-      if [[ -n "${os_key}" ]]; then
+      for os_key in "${os_keys[@]}"; do
         __zshef::core::interface::run::function "zshef::${cmd}::${os_key}${suffix}" || return 1
-      fi
+      done
     done
     return 0
   )
