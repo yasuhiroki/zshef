@@ -13,7 +13,6 @@ zshef <command>
 EOH
 }
 
-for f in ${${(%):-%N}:A:h}/*/**/*.sh
-do
-  source $f
+for f in "${${(%):-%N}:A:h}"/*/**/*.sh(N); do
+  source "${f}"
 done
