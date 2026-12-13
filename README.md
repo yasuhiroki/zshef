@@ -110,7 +110,7 @@ Targets can be passed by cookbook name, relative path, or `.zshef` path (e.g., `
 
 ### Lifecycle Hooks
 
-For each command (`install`, `update`, `config`), zshef invokes defined functions in the following order (`<os>` is `osx` on macOS or `debian` on Debian/Ubuntu):
+For each command (`install`, `update`, `config`), zshef invokes defined functions in the following order (`<os>` is `macos` on macOS or `debian` on Debian/Ubuntu; `osx` is also supported as a backward-compatible alias):
 
 1. `zshef::<cmd>::before`
 2. `zshef::<cmd>::<os>::before`
@@ -124,7 +124,7 @@ function zshef::install() {
   :
 }
 
-function zshef::install::osx() {
+function zshef::install::macos() {
   :
 }
 
@@ -152,9 +152,9 @@ function zshef::install() {
   :
 }
 
-function zshef::install::osx() {
+function zshef::install::macos() {
   zshef::util::mng::is_installed "git" || {
-    zshef::util::os::mac::install "git"
+    zshef::util::os::macos::install "git"
   }
 }
 
@@ -168,9 +168,9 @@ function zshef::update() {
   :
 }
 
-function zshef::update::osx() {
+function zshef::update::macos() {
   zshef::util::mng::is_installed "git" && {
-    zshef::util::os::mac::update "git"
+    zshef::util::os::macos::update "git"
   }
 }
 
@@ -204,9 +204,9 @@ git is already updated
 # Utility Helpers
 
 - **OS (`zshef::util::os::*`)**:
-  - `is_osx`, `is_linux`, `is_debian`
+  - `is_macos` (alias: `is_osx`), `is_linux`, `is_debian`
   - `install <pkg...>`, `update <pkg...>`
-- **macOS (`zshef::util::os::mac::*`)**:
+- **macOS (`zshef::util::os::macos::*`, alias: `zshef::util::os::mac::*`)**:
   - `install <pkg...>`, `update <pkg...>`, `is_installed <pkg>`
 - **Debian (`zshef::util::os::debian::*`)**:
   - `install <pkg...>`, `update <pkg...>`, `is_installed <pkg>`
@@ -228,7 +228,7 @@ git is already updated
 | `ZSHEF_DEBUG` | Enable debug logs (`1`, `true`, `yes`) | unset |
 | `ZSHEF_LOG_LEVEL` | Set to `debug` to enable debug logs | unset |
 | `NO_COLOR` / `ZSHEF_NO_COLOR` | Disable ANSI color output | unset |
-| `ZSHEF_MAC_INSTALL_CMD` | Package manager command for macOS | `brew` |
+| `ZSHEF_MACOS_INSTALL_CMD` | Package manager command for macOS (fallback: `ZSHEF_MAC_INSTALL_CMD`) | `brew` |
 | `ZSHEF_DEBIAN_INSTALL_CMD` | Package manager command for Debian | `apt` |
 | `ZSHEF_DEBIAN_USE_SUDO` | Privilege escalator for Debian (`false`/`0`/`""` to disable) | `sudo` |
 | `ZSHEF_DEBIAN_APT_OPTS` | Extra flags passed to `apt install`/`upgrade` (e.g. `-y`) | unset |
