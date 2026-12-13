@@ -19,11 +19,20 @@ function _zshef::util::os::debian::install::cmd::sudo() {
 }
 
 function zshef::util::os::debian::install() {
-  $(_zshef::util::os::debian::install::cmd::sudo) $(_zshef::util::os::debian::install::cmd) install "$@"
+  local -a apt_opts=(${=ZSHEF_DEBIAN_APT_OPTS:-})
+  $(_zshef::util::os::debian::install::cmd::sudo) $(_zshef::util::os::debian::install::cmd) install "${apt_opts[@]}" "$@"
 }
 
 function zshef::util::os::debian::update() {
-  $(_zshef::util::os::debian::install::cmd::sudo) $(_zshef::util::os::debian::install::cmd) upgrade "$@"
+  local -a apt_opts=(${=ZSHEF_DEBIAN_APT_OPTS:-})
+  $(_zshef::util::os::debian::install::cmd::sudo) $(_zshef::util::os::debian::install::cmd) upgrade "${apt_opts[@]}" "$@"
+}
+
+function zshef::util::os::debian::is_installed() {
+  [[ -n "${1:-}" ]] || return 1
+  local pkg_status
+  pkg_status="$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" || return 1
+  [[ "${pkg_status}" == "install ok installed" ]]
 }
 
 function _zshef::util::os::debian::is_ascii_armored_key() {

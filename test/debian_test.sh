@@ -45,6 +45,16 @@ if [[ "$1" == "--print-architecture" ]]; then
 fi
 EOF
 
+  cat <<'EOF' > "${MOCK_BIN}/dpkg-query"
+#!/bin/sh
+echo "dpkg-query:$*" >> "${MOCK_LOG}"
+if [ -n "${MOCK_DPKG_STATUS:-}" ]; then
+  printf '%s' "${MOCK_DPKG_STATUS}"
+  exit 0
+fi
+exit 1
+EOF
+
   cat <<'EOF' > "${MOCK_BIN}/curl"
 #!/usr/bin/env zsh
 echo "curl:$*" >> "${MOCK_LOG}"
@@ -76,7 +86,7 @@ KEY
 fi
 EOF
 
-  chmod +x "${MOCK_BIN}/sudo" "${MOCK_BIN}/apt" "${MOCK_BIN}/apt-get" "${MOCK_BIN}/dpkg" "${MOCK_BIN}/curl"
+  chmod +x "${MOCK_BIN}/sudo" "${MOCK_BIN}/apt" "${MOCK_BIN}/apt-get" "${MOCK_BIN}/dpkg" "${MOCK_BIN}/dpkg-query" "${MOCK_BIN}/curl"
   export MOCK_LOG
   export PATH="${MOCK_BIN}:${PATH}"
 }
@@ -328,6 +338,43 @@ done
     echo "FAIL [add_repo error cleanup]: unexpected files created on error"
     failed=1
   fi
+  exit ${failed}
+) || failed=1
+
+# Test is_installed with dpkg-query statuses
+(
+  export MOCK_DPKG_STATUS="install ok installed"
+  zshef::util::os::debian::is_installed "git"
+  assert_eq "is_installed ok" "0" "$?"
+
+  export MOCK_DPKG_STATUS="deinstall ok config-files"
+  zshef::util::os::debian::is_installed "git"
+  assert_eq "is_installed deinstall" "1" "$?"
+
+  unset MOCK_DPKG_STATUS
+  zshef::util::os::debian::is_installed "unknown-pkg"
+  assert_eq "is_installed unknown" "1" "$?"
+
+  zshef::util::os::debian::is_installed ""
+  assert_eq "is_installed empty" "1" "$?"
+  exit ${failed}
+) || failed=1
+
+# Test ZSHEF_DEBIAN_APT_OPTS forwarding
+(
+  export ZSHEF_DEBIAN_USE_SUDO="false"
+  unset ZSHEF_DEBIAN_INSTALL_CMD
+
+  export ZSHEF_DEBIAN_APT_OPTS="-y"
+  : > "${MOCK_LOG}"
+  zshef::util::os::debian::install "gh"
+  zshef::util::os::debian::update "gh"
+  assert_eq "apt opts -y" $'apt:install -y gh\napt:upgrade -y gh' "$(cat "${MOCK_LOG}")"
+
+  export ZSHEF_DEBIAN_APT_OPTS="-y --no-install-recommends"
+  : > "${MOCK_LOG}"
+  zshef::util::os::debian::install "gh" "jq"
+  assert_eq "apt opts multi" "apt:install -y --no-install-recommends gh jq" "$(cat "${MOCK_LOG}")"
   exit ${failed}
 ) || failed=1
 
