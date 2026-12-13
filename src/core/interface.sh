@@ -6,21 +6,21 @@ function zshef::core::interface::command() {
 
   case "$cmd" in
     init)
-      zshef::core::interface::init $(pwd) "${@}"
+      zshef::core::interface::init "$(pwd)" "${@}"
       ;;
     run)
-      zshef::core::interface::install $(pwd) "${@}"
-      zshef::core::interface::update $(pwd) "${@}"
-      zshef::core::interface::config $(pwd) "${@}"
+      zshef::core::interface::install "$(pwd)" "${@}" \
+        && zshef::core::interface::update "$(pwd)" "${@}" \
+        && zshef::core::interface::config "$(pwd)" "${@}"
       ;;
     install)
-      zshef::core::interface::install $(pwd) "${@}"
+      zshef::core::interface::install "$(pwd)" "${@}"
       ;;
     config)
-      zshef::core::interface::config $(pwd) "${@}"
+      zshef::core::interface::config "$(pwd)" "${@}"
       ;;
     update)
-      zshef::core::interface::update $(pwd) "${@}"
+      zshef::core::interface::update "$(pwd)" "${@}"
       ;;
     *)
       echo "No support command"
@@ -33,7 +33,7 @@ function zshef::core::interface::init() {
   local work_dir="$1"
   [ -d "${work_dir}" ] || return 1
   (
-    cd ${work_dir}
+    cd "${work_dir}" || return 1
     zshef::util::log::echo "Create directory"
     mkdir -p cookbooks
     zshef::util::log::echo "Create sample zshef file"
@@ -50,15 +50,15 @@ EOH
 }
 
 function zshef::core::interface::install() {
-  __zshef::core::interface::runner "install" $@
+  __zshef::core::interface::runner "install" "$@"
 }
 
 function zshef::core::interface::update() {
-  __zshef::core::interface::runner "update" $@
+  __zshef::core::interface::runner "update" "$@"
 }
 
 function zshef::core::interface::config() {
-  __zshef::core::interface::runner "config" $@
+  __zshef::core::interface::runner "config" "$@"
 }
 
 function __zshef::core::interface::runner() {
@@ -69,7 +69,7 @@ function __zshef::core::interface::runner() {
 
   zshef::util::log::header "${cmd} start"
   (
-    cd "${work_dir}"
+    cd "${work_dir}" || return 1
     zshef::util::log::debug "working directory ${work_dir}"
 
     [ -d ./cookbooks ] || return 1
@@ -139,35 +139,35 @@ function __zshef::core::interface::run::cookbook() {
   local f="$2"
   (
     zshef::util::mng::unset "${cmd}"
-    source "$f"
+    source "${f}" || return 1
     zshef::util::log::header "Run ${f}"
-    __zshef::core::interface::run::function "zshef::${cmd}::before"
-    __zshef::core::interface::run::function "zshef::${cmd}"
+    __zshef::core::interface::run::function "zshef::${cmd}::before" || return 1
+    __zshef::core::interface::run::function "zshef::${cmd}" || return 1
 
     if zshef::util::os::is_osx; then
-      __zshef::core::interface::run::function "zshef::${cmd}::osx::before"
-      __zshef::core::interface::run::function "zshef::${cmd}::osx"
-      __zshef::core::interface::run::function "zshef::${cmd}::osx::after"
+      __zshef::core::interface::run::function "zshef::${cmd}::osx::before" || return 1
+      __zshef::core::interface::run::function "zshef::${cmd}::osx" || return 1
+      __zshef::core::interface::run::function "zshef::${cmd}::osx::after" || return 1
     elif zshef::util::os::is_debian; then
-      __zshef::core::interface::run::function "zshef::${cmd}::debian::before"
-      __zshef::core::interface::run::function "zshef::${cmd}::debian"
-      __zshef::core::interface::run::function "zshef::${cmd}::debian::after"
+      __zshef::core::interface::run::function "zshef::${cmd}::debian::before" || return 1
+      __zshef::core::interface::run::function "zshef::${cmd}::debian" || return 1
+      __zshef::core::interface::run::function "zshef::${cmd}::debian::after" || return 1
     fi
-    __zshef::core::interface::run::function "zshef::${cmd}::after"
+    __zshef::core::interface::run::function "zshef::${cmd}::after" || return 1
     return 0
   )
 }
 
 function __zshef::core::interface::run::function() {
-  local fn=${1}
-  if zshef::util::mng::is_defined ${fn}; then
+  local fn="${1}"
+  if zshef::util::mng::is_defined "${fn}"; then
     zshef::util::log::debug "${fn}"
-    ${fn}
-    [ $? != 0 ] && {
+    "${fn}" || {
       zshef::util::log::error "Error ${fn}"
       return 1
     }
   else
     zshef::util::log::debug "Skip ${fn}"
   fi
+  return 0
 }

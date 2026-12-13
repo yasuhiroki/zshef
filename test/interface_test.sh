@@ -147,4 +147,98 @@ echo "docs" > "${WORK_DIR}/cookbooks/asdf/docs/README.md"
   exit ${failed}
 ) || failed=1
 
+# 10. failing cookbook function stops hooks and subsequent cookbooks, returning non-zero
+(
+  local err_dir="${TEST_TMPDIR}/err_work"
+  mkdir -p "${err_dir}/cookbooks"
+  cat <<'EOF' > "${err_dir}/cookbooks/01_fail.zshef"
+function zshef::install() {
+  echo "01:install" >> "${EXEC_LOG}"
+  return 1
+}
+function zshef::install::after() {
+  echo "01:after" >> "${EXEC_LOG}"
+}
+EOF
+  cat <<'EOF' > "${err_dir}/cookbooks/02_next.zshef"
+function zshef::install() {
+  echo "02:install" >> "${EXEC_LOG}"
+}
+EOF
+
+  : > "${EXEC_LOG}"
+  zshef::core::interface::install "${err_dir}" >/dev/null 2>&1
+  assert_eq "failing install status" "1" "$?"
+  assert_eq "failing install stops execution" "01:install" "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
+# 11. failing source in cookbook returns non-zero
+(
+  local src_err_dir="${TEST_TMPDIR}/src_err_work"
+  mkdir -p "${src_err_dir}/cookbooks"
+  cat <<'EOF' > "${src_err_dir}/cookbooks/bad_source.zshef"
+return 1
+EOF
+
+  zshef::core::interface::install "${src_err_dir}" >/dev/null 2>&1
+  assert_eq "failing source status" "1" "$?"
+  exit ${failed}
+) || failed=1
+
+# 12. command "run" stops after install failure and skips update/config
+(
+  local run_err_dir="${TEST_TMPDIR}/run_err_work"
+  mkdir -p "${run_err_dir}/cookbooks"
+  cat <<'EOF' > "${run_err_dir}/cookbooks/sample.zshef"
+function zshef::install() {
+  echo "run:install" >> "${EXEC_LOG}"
+  return 1
+}
+function zshef::update() {
+  echo "run:update" >> "${EXEC_LOG}"
+}
+function zshef::config() {
+  echo "run:config" >> "${EXEC_LOG}"
+}
+EOF
+
+  : > "${EXEC_LOG}"
+  (
+    cd "${run_err_dir}" || exit 1
+    zshef::core::interface::command "run" >/dev/null 2>&1
+  )
+  assert_eq "run failure status" "1" "$?"
+  assert_eq "run stops after install failure" "run:install" "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
+# 13. work_dir containing spaces and bin/zshef CLI invocation
+(
+  local space_dir="${TEST_TMPDIR}/work dir"
+  mkdir -p "${space_dir}/cookbooks"
+  cat <<'EOF' > "${space_dir}/cookbooks/ok.zshef"
+function zshef::install() {
+  echo "ok" >> "${EXEC_LOG}"
+}
+EOF
+  cat <<'EOF' > "${space_dir}/cookbooks/fail.zshef"
+function zshef::install() {
+  return 1
+}
+EOF
+
+  : > "${EXEC_LOG}"
+  (
+    cd "${space_dir}" || exit 1
+    "${ZSHEF_ROOT_DIR}/bin/zshef" install "ok" >/dev/null
+    assert_eq "bin/zshef install ok status" "0" "$?"
+    "${ZSHEF_ROOT_DIR}/bin/zshef" install "fail" >/dev/null 2>&1
+    assert_eq "bin/zshef install fail status" "1" "$?"
+    exit ${failed}
+  ) || failed=1
+  assert_eq "space dir execution" "ok" "$(cat "${EXEC_LOG}")"
+  exit ${failed}
+) || failed=1
+
 exit ${failed}

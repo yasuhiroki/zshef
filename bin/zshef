@@ -16,5 +16,5 @@ function zshef(){
     esac
 }
 
-source ${${(%):-%N}:A:h}/../init.sh
-zshef ${@}
+source "${${(%):-%N}:A:h}/../init.sh"
+zshef "$@"
