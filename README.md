@@ -69,7 +69,22 @@ $ zshef update [targets...]
 $ zshef config [targets...]
 ```
 
-`zshef run` executes `install`, `update`, and `config` in order and stops immediately if any phase fails.
+```sh
+$ zshef [options] <command> [options] [targets...]
+```
+
+Available options:
+- `--fail-fast`, `--stop-on-error`: Stop immediately on the first cookbook error.
+- `--continue-on-error`: Continue running remaining cookbooks and phases on error (default).
+- `-h`, `--help`: Show help message.
+
+By default, when a cookbook fails, `zshef` continues running remaining cookbooks and subsequent phases (`install`, `update`, `config` in `zshef run`), then exits with status `1` after printing a failure summary showing the failed phase and `.zshef` file:
+
+```text
+[10:27:23][ZSHEF][ERROR] Failed cookbooks (2):
+[10:27:23][ZSHEF][ERROR]   [install] ./cookbooks/git.zshef
+[10:27:23][ZSHEF][ERROR]   [config] ./cookbooks/vim.zshef
+```
 
 ## Zshef file (`cookbooks`)
 
@@ -210,6 +225,7 @@ git is already updated
 | --- | --- | --- |
 | `ZSHEF_HOME` | Install directory used by `install.sh` | `${HOME}/.zshef` |
 | `ZSHEF_REPO_URL` | Git repository URL used by `install.sh` | `https://github.com/yasuhiroki/zshef.git` |
+| `ZSHEF_FAIL_FAST` | Stop on first cookbook error (`1`, `true`, `yes`) | `0` |
 | `ZSHEF_DEBUG` | Enable debug logs (`1`, `true`, `yes`) | unset |
 | `ZSHEF_LOG_LEVEL` | Set to `debug` to enable debug logs | unset |
 | `NO_COLOR` / `ZSHEF_NO_COLOR` | Disable ANSI color output | unset |
