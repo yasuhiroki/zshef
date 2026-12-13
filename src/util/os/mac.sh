@@ -5,17 +5,28 @@ function _zshef::util::os::mac::install::cmd() {
 }
 
 function zshef::util::os::mac::install() {
-  $(_zshef::util::os::mac::install::cmd) install $1
+  [[ $# -gt 0 ]] || return 1
+  local -a cmd=(${=$(_zshef::util::os::mac::install::cmd)})
+  "${cmd[@]}" install "$@"
 }
 
 function zshef::util::os::mac::update() {
-  if $(_zshef::util::os::mac::install::cmd) outdated | grep -sq "^$1"; then
-    $(_zshef::util::os::mac::install::cmd) upgrade $1
-  else
-    zshef::util::log::echo "$1 is already updated"
-  fi
+  [[ $# -gt 0 ]] || return 1
+  local -a cmd=(${=$(_zshef::util::os::mac::install::cmd)})
+  local pkg outdated
+
+  for pkg in "$@"; do
+    outdated="$("${cmd[@]}" outdated --quiet "${pkg}")"
+    if print -r -- "${outdated}" | grep -Fxq -e "${pkg}" -e "${pkg:t}"; then
+      "${cmd[@]}" upgrade "${pkg}" || return 1
+    else
+      zshef::util::log::echo "${pkg} is already updated"
+    fi
+  done
 }
 
 function zshef::util::os::mac::is_installed() {
-  $(_zshef::util::os::mac::install::cmd) list $1 >& /dev/null
+  [[ -n "${1:-}" ]] || return 1
+  local -a cmd=(${=$(_zshef::util::os::mac::install::cmd)})
+  "${cmd[@]}" list "$1" >/dev/null 2>&1
 }
