@@ -486,4 +486,55 @@ EOF
   exit ${failed}
 ) || failed=1
 
+# 18. lifecycle hook execution order: before -> os::before -> main -> os -> after -> os::after
+(
+  local hooks_dir="${TEST_TMPDIR}/hooks_work"
+  mkdir -p "${hooks_dir}/cookbooks"
+  cat <<'EOF' > "${hooks_dir}/cookbooks/sample.zshef"
+function zshef::install::before() { echo "before" >> "${EXEC_LOG}"; }
+function zshef::install::osx::before() { echo "osx::before" >> "${EXEC_LOG}"; }
+function zshef::install::osx() { echo "osx" >> "${EXEC_LOG}"; }
+function zshef::install::osx::after() { echo "osx::after" >> "${EXEC_LOG}"; }
+function zshef::install::debian::before() { echo "debian::before" >> "${EXEC_LOG}"; }
+function zshef::install::debian() { echo "debian" >> "${EXEC_LOG}"; }
+function zshef::install::debian::after() { echo "debian::after" >> "${EXEC_LOG}"; }
+function zshef::install() { echo "main" >> "${EXEC_LOG}"; }
+function zshef::install::after() { echo "after" >> "${EXEC_LOG}"; }
+EOF
+
+  # 18a. osx order
+  (
+    function zshef::util::os::is_osx() { return 0; }
+    function zshef::util::os::is_debian() { return 1; }
+    : > "${EXEC_LOG}"
+    zshef::core::interface::install "${hooks_dir}" >/dev/null
+    assert_eq "hook order osx status" "0" "$?"
+    assert_eq "hook order osx" $'before\nosx::before\nmain\nosx\nafter\nosx::after' "$(cat "${EXEC_LOG}")"
+    exit ${failed}
+  ) || failed=1
+
+  # 18b. debian order
+  (
+    function zshef::util::os::is_osx() { return 1; }
+    function zshef::util::os::is_debian() { return 0; }
+    : > "${EXEC_LOG}"
+    zshef::core::interface::install "${hooks_dir}" >/dev/null
+    assert_eq "hook order debian status" "0" "$?"
+    assert_eq "hook order debian" $'before\ndebian::before\nmain\ndebian\nafter\ndebian::after' "$(cat "${EXEC_LOG}")"
+    exit ${failed}
+  ) || failed=1
+
+  # 18c. unsupported/other OS order
+  (
+    function zshef::util::os::is_osx() { return 1; }
+    function zshef::util::os::is_debian() { return 1; }
+    : > "${EXEC_LOG}"
+    zshef::core::interface::install "${hooks_dir}" >/dev/null
+    assert_eq "hook order other status" "0" "$?"
+    assert_eq "hook order other" $'before\nmain\nafter' "$(cat "${EXEC_LOG}")"
+    exit ${failed}
+  ) || failed=1
+  exit ${failed}
+) || failed=1
+
 exit ${failed}

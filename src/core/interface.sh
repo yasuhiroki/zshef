@@ -267,19 +267,21 @@ function __zshef::core::interface::run::cookbook() {
     zshef::util::mng::unset "${cmd}"
     source "${f}" || return 1
     zshef::util::log::header "Run ${f}"
-    __zshef::core::interface::run::function "zshef::${cmd}::before" || return 1
-    __zshef::core::interface::run::function "zshef::${cmd}" || return 1
 
+    local os_key=""
     if zshef::util::os::is_osx; then
-      __zshef::core::interface::run::function "zshef::${cmd}::osx::before" || return 1
-      __zshef::core::interface::run::function "zshef::${cmd}::osx" || return 1
-      __zshef::core::interface::run::function "zshef::${cmd}::osx::after" || return 1
+      os_key="osx"
     elif zshef::util::os::is_debian; then
-      __zshef::core::interface::run::function "zshef::${cmd}::debian::before" || return 1
-      __zshef::core::interface::run::function "zshef::${cmd}::debian" || return 1
-      __zshef::core::interface::run::function "zshef::${cmd}::debian::after" || return 1
+      os_key="debian"
     fi
-    __zshef::core::interface::run::function "zshef::${cmd}::after" || return 1
+
+    local suffix
+    for suffix in "::before" "" "::after"; do
+      __zshef::core::interface::run::function "zshef::${cmd}${suffix}" || return 1
+      if [[ -n "${os_key}" ]]; then
+        __zshef::core::interface::run::function "zshef::${cmd}::${os_key}${suffix}" || return 1
+      fi
+    done
     return 0
   )
 }
