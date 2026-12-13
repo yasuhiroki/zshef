@@ -110,15 +110,14 @@ Targets can be passed by cookbook name, relative path, or `.zshef` path (e.g., `
 
 ### Lifecycle Hooks
 
-For each command (`install`, `update`, `config`), zshef invokes defined functions in the following order:
+For each command (`install`, `update`, `config`), zshef invokes defined functions in the following order (`<os>` is `osx` on macOS or `debian` on Debian/Ubuntu):
 
 1. `zshef::<cmd>::before`
-2. `zshef::<cmd>`
-3. OS-specific hooks (`osx` on macOS, or `debian` on Debian/Ubuntu):
-   - `zshef::<cmd>::<os>::before`
-   - `zshef::<cmd>::<os>`
-   - `zshef::<cmd>::<os>::after`
-4. `zshef::<cmd>::after`
+2. `zshef::<cmd>::<os>::before`
+3. `zshef::<cmd>`
+4. `zshef::<cmd>::<os>`
+5. `zshef::<cmd>::after`
+6. `zshef::<cmd>::<os>::after`
 
 ```sh
 function zshef::install() {
