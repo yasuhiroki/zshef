@@ -10,8 +10,16 @@ Briefly, Zshef is alike Chef.  But Zshef does not need ruby.
 ## CLI
 
 ```sh
-$ curl https://raw.githubusercontent.com/yasuhiroki/zshef/master/install.sh | sh
+$ curl -fsSL https://raw.githubusercontent.com/yasuhiroki/zshef/master/install.sh | sh
 ```
+
+Then add the following line to your `~/.zshrc`:
+
+```sh
+source "${HOME}/.zshef/init.sh"
+```
+
+Re-running `install.sh` updates an existing clone via `git pull --ff-only`.
 
 ## Zplug
 
@@ -29,13 +37,13 @@ $ source $ZSHEF_HOME/init.sh
 
 ## Required
 
-- zsh: version 5.0
+- zsh: version 5.0+
 
 # Feature
 
 - Management your dotfiles.
 - Management your bin file.
-- Management your install/update script.
+- Management your install/update/config scripts across macOS and Debian/Ubuntu.
 
 # Usage
 
@@ -46,50 +54,76 @@ $ zshef init
 ```
 
 ```sh
-$ zshef run
+$ zshef run [targets...]
 ```
 
 ```sh
-$ zshef install [files...]
+$ zshef install [targets...]
 ```
 
 ```sh
-$ zshef update [files...]
+$ zshef update [targets...]
 ```
 
 ```sh
-$ zshef config [files...]
+$ zshef config [targets...]
 ```
 
-## Zshef file
+`zshef run` executes `install`, `update`, and `config` in order and stops immediately if any phase fails.
 
-zshef runs \*.zshef files in `cookbooks` directory.
+## Zshef file (`cookbooks`)
+
+zshef runs `*.zshef` files in the `cookbooks` directory.
+
+### Recursive Subdirectories and Target Selection
+
+When no targets are given, zshef runs top-level `cookbooks/*.zshef` files and recursively descends into matching subdirectories in depth-first pre-order:
+
+```text
+cookbooks/
+├── asdf.zshef
+└── asdf/
+    ├── nodejs.zshef
+    └── nodejs/
+        └── textlint.zshef
+```
+
+Running `zshef install` executes `asdf.zshef` -> `asdf/nodejs.zshef` -> `asdf/nodejs/textlint.zshef`.  
+A subdirectory is traversed only when its parent `.zshef` file exists (orphan subdirectories without a parent `.zshef` are skipped unless targeted directly).
+
+Targets can be passed by cookbook name, relative path, or `.zshef` path (e.g., `git`, `git.zshef`, `asdf/nodejs`, `textlint`, `./cookbooks/asdf/nodejs.zshef`). Overlapping targets are deduplicated while preserving argument order, and missing targets fail with a non-zero exit status.
+
+### Lifecycle Hooks
+
+For each command (`install`, `update`, `config`), zshef invokes defined functions in the following order:
+
+1. `zshef::<cmd>::before`
+2. `zshef::<cmd>`
+3. OS-specific hooks (`osx` on macOS, or `debian` on Debian/Ubuntu):
+   - `zshef::<cmd>::<os>::before`
+   - `zshef::<cmd>::<os>`
+   - `zshef::<cmd>::<os>::after`
+4. `zshef::<cmd>::after`
 
 ```sh
-# Write install script
 function zshef::install() {
-
+  :
 }
-```
 
-```sh
-# Write update script
-function zshef::update() {
-
-}
-```
-
-```sh
-# Write config script
-function zshef::config() {
-
-}
-```
-
-```sh
-# Write install script fo mac
 function zshef::install::osx() {
+  :
+}
 
+function zshef::install::debian() {
+  :
+}
+
+function zshef::update() {
+  :
+}
+
+function zshef::config() {
+  :
 }
 ```
 
@@ -107,6 +141,12 @@ function zshef::install() {
 function zshef::install::osx() {
   zshef::util::mng::is_installed "git" || {
     zshef::util::os::mac::install "git"
+  }
+}
+
+function zshef::install::debian() {
+  zshef::util::os::debian::is_installed "git" || {
+    zshef::util::os::debian::install "git"
   }
 }
 
@@ -147,11 +187,45 @@ git is already updated
 [10:27:23][ZSHEF] config end
 ```
 
+# Utility Helpers
+
+- **OS (`zshef::util::os::*`)**:
+  - `is_osx`, `is_linux`, `is_debian`
+  - `install <pkg...>`, `update <pkg...>`
+- **macOS (`zshef::util::os::mac::*`)**:
+  - `install <pkg...>`, `update <pkg...>`, `is_installed <pkg>`
+- **Debian (`zshef::util::os::debian::*`)**:
+  - `install <pkg...>`, `update <pkg...>`, `is_installed <pkg>`
+  - `add_repo [--arch <arch>] [--no-update] <name> <keyring_url> <repo_url> [suite] [components...]`
+- **Go (`zshef::util::lang::go::*`)**:
+  - `install <pkg...>`, `update <pkg...>`
+- **Management (`zshef::util::mng::*`)**:
+  - `is_installed <cmd>`, `is_defined <fn>`, `unset <cmd>`
+- **Logging (`zshef::util::log::*`)**:
+  - `echo`, `echos`, `header`, `headers`, `debug`, `debugs`, `error`, `errors`
+
+# Environment Variables
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `ZSHEF_HOME` | Install directory used by `install.sh` | `${HOME}/.zshef` |
+| `ZSHEF_REPO_URL` | Git repository URL used by `install.sh` | `https://github.com/yasuhiroki/zshef.git` |
+| `ZSHEF_DEBUG` | Enable debug logs (`1`, `true`, `yes`) | unset |
+| `ZSHEF_LOG_LEVEL` | Set to `debug` to enable debug logs | unset |
+| `NO_COLOR` / `ZSHEF_NO_COLOR` | Disable ANSI color output | unset |
+| `ZSHEF_MAC_INSTALL_CMD` | Package manager command for macOS | `brew` |
+| `ZSHEF_DEBIAN_INSTALL_CMD` | Package manager command for Debian | `apt` |
+| `ZSHEF_DEBIAN_USE_SUDO` | Privilege escalator for Debian (`false`/`0`/`""` to disable) | `sudo` |
+| `ZSHEF_DEBIAN_APT_OPTS` | Extra flags passed to `apt install`/`upgrade` (e.g. `-y`) | unset |
+| `ZSHEF_GO_INSTALL_CMD` | Command used by `go::install` and `go::update` | `go install` |
+
 # Development
 
 ## Test
 
-`zsh test.sh`
+```sh
+$ zsh test.sh
+```
 
 # Author
 
